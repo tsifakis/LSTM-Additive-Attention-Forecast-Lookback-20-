@@ -1,0 +1,337 @@
+import os
+os.system('cls' if os.name == 'nt' else 'clear')
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
+
+import numpy as np
+import tensorflow as tf
+import matplotlib.pyplot as plt
+from collections import Counter
+from colorama import Fore, Style, init
+
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import LSTM, Dense, Input, AdditiveAttention, Concatenate
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+from tensorflow.keras import regularizers
+from tensorflow.keras.initializers import RandomUniform
+
+init(autoreset=True)
+tf.keras.backend.clear_session()
+seed_value = 1
+tf.random.set_seed(seed_value)
+np.random.seed(seed_value)
+np.set_printoptions(precision=2, suppress=True)
+
+dataset = np.array([
+    
+[0.05, 0.07, 0.09, 0.10, 0.11, 0.13, 0.14, 0.15, 0.16, 0.31, 0.37, 0.50, 0.53, 0.60, 0.62, 0.65, 0.66, 0.69, 0.70, 0.71],
+[0.05, 0.08, 0.12, 0.31, 0.32, 0.33, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.55, 0.62, 0.66, 0.67, 0.69, 0.70, 0.77, 0.79],
+[0.01, 0.03, 0.04, 0.05, 0.09, 0.13, 0.22, 0.29, 0.35, 0.38, 0.47, 0.49, 0.53, 0.60, 0.61, 0.65, 0.71, 0.73, 0.77, 0.78],
+[0.03, 0.12, 0.13, 0.16, 0.21, 0.23, 0.25, 0.29, 0.33, 0.39, 0.40, 0.45, 0.48, 0.56, 0.57, 0.59, 0.64, 0.68, 0.69, 0.76],
+[0.08, 0.09, 0.12, 0.16, 0.18, 0.21, 0.33, 0.38, 0.40, 0.41, 0.49, 0.56, 0.61, 0.66, 0.67, 0.68, 0.70, 0.73, 0.75, 0.78],
+[0.01, 0.06, 0.11, 0.15, 0.18, 0.19, 0.24, 0.27, 0.31, 0.33, 0.40, 0.42, 0.49, 0.54, 0.55, 0.60, 0.63, 0.68, 0.72, 0.80],
+[0.01, 0.13, 0.21, 0.27, 0.28, 0.37, 0.38, 0.42, 0.47, 0.51, 0.53, 0.54, 0.55, 0.58, 0.59, 0.61, 0.66, 0.68, 0.74, 0.75],
+[0.02, 0.08, 0.11, 0.19, 0.21, 0.23, 0.30, 0.32, 0.40, 0.44, 0.47, 0.49, 0.54, 0.56, 0.57, 0.59, 0.64, 0.65, 0.69, 0.78],
+[0.01, 0.04, 0.08, 0.10, 0.15, 0.27, 0.29, 0.36, 0.45, 0.46, 0.56, 0.61, 0.63, 0.65, 0.66, 0.73, 0.75, 0.76, 0.77, 0.80],
+[0.02, 0.03, 0.15, 0.16, 0.17, 0.21, 0.34, 0.37, 0.42, 0.43, 0.44, 0.47, 0.48, 0.50, 0.54, 0.58, 0.61, 0.68, 0.71, 0.74],
+[0.01, 0.08, 0.15, 0.24, 0.25, 0.30, 0.31, 0.34, 0.36, 0.48, 0.53, 0.56, 0.57, 0.58, 0.59, 0.65, 0.67, 0.75, 0.79, 0.80],
+[0.02, 0.05, 0.07, 0.08, 0.18, 0.19, 0.24, 0.26, 0.28, 0.29, 0.31, 0.40, 0.50, 0.54, 0.55, 0.62, 0.67, 0.69, 0.73, 0.79],
+[0.03, 0.04, 0.06, 0.11, 0.13, 0.19, 0.34, 0.35, 0.41, 0.45, 0.47, 0.52, 0.54, 0.55, 0.60, 0.61, 0.69, 0.70, 0.76, 0.80],
+[0.02, 0.14, 0.25, 0.26, 0.31, 0.33, 0.37, 0.40, 0.41, 0.43, 0.44, 0.46, 0.47, 0.60, 0.63, 0.66, 0.68, 0.70, 0.77, 0.79],
+[0.12, 0.14, 0.15, 0.21, 0.26, 0.27, 0.31, 0.34, 0.35, 0.40, 0.41, 0.48, 0.53, 0.54, 0.55, 0.61, 0.62, 0.69, 0.70, 0.78],
+[0.12, 0.13, 0.14, 0.16, 0.21, 0.25, 0.28, 0.31, 0.37, 0.44, 0.45, 0.46, 0.50, 0.54, 0.56, 0.60, 0.62, 0.64, 0.74, 0.78],
+[0.04, 0.17, 0.21, 0.25, 0.27, 0.28, 0.31, 0.33, 0.47, 0.50, 0.52, 0.55, 0.57, 0.59, 0.60, 0.61, 0.63, 0.64, 0.66, 0.71],
+[0.03, 0.05, 0.10, 0.14, 0.27, 0.32, 0.37, 0.41, 0.47, 0.49, 0.51, 0.54, 0.58, 0.60, 0.62, 0.64, 0.65, 0.66, 0.72, 0.80],
+[0.01, 0.14, 0.18, 0.21, 0.22, 0.25, 0.31, 0.32, 0.35, 0.42, 0.49, 0.52, 0.60, 0.66, 0.67, 0.68, 0.73, 0.74, 0.78, 0.79],
+[0.03, 0.04, 0.13, 0.16, 0.18, 0.19, 0.20, 0.23, 0.30, 0.33, 0.36, 0.44, 0.48, 0.53, 0.54, 0.57, 0.69, 0.74, 0.79, 0.80],
+[0.05, 0.07, 0.09, 0.10, 0.11, 0.13, 0.14, 0.15, 0.16, 0.31, 0.37, 0.50, 0.53, 0.60, 0.62, 0.65, 0.66, 0.69, 0.70, 0.71],
+[0.05, 0.08, 0.12, 0.31, 0.32, 0.33, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.55, 0.62, 0.66, 0.67, 0.69, 0.70, 0.77, 0.79],
+[0.01, 0.03, 0.04, 0.05, 0.09, 0.13, 0.22, 0.29, 0.35, 0.38, 0.47, 0.49, 0.53, 0.60, 0.61, 0.65, 0.71, 0.73, 0.77, 0.78],
+[0.03, 0.12, 0.13, 0.16, 0.21, 0.23, 0.25, 0.29, 0.33, 0.39, 0.40, 0.45, 0.48, 0.56, 0.57, 0.59, 0.64, 0.68, 0.69, 0.76],
+[0.08, 0.09, 0.12, 0.16, 0.18, 0.21, 0.33, 0.38, 0.40, 0.41, 0.49, 0.56, 0.61, 0.66, 0.67, 0.68, 0.70, 0.73, 0.75, 0.78],
+[0.01, 0.06, 0.11, 0.15, 0.18, 0.19, 0.24, 0.27, 0.31, 0.33, 0.40, 0.42, 0.49, 0.54, 0.55, 0.60, 0.63, 0.68, 0.72, 0.80],
+[0.01, 0.13, 0.21, 0.27, 0.28, 0.37, 0.38, 0.42, 0.47, 0.51, 0.53, 0.54, 0.55, 0.58, 0.59, 0.61, 0.66, 0.68, 0.74, 0.75],
+[0.02, 0.08, 0.11, 0.19, 0.21, 0.23, 0.30, 0.32, 0.40, 0.44, 0.47, 0.49, 0.54, 0.56, 0.57, 0.59, 0.64, 0.65, 0.69, 0.78],
+[0.01, 0.04, 0.08, 0.10, 0.15, 0.27, 0.29, 0.36, 0.45, 0.46, 0.56, 0.61, 0.63, 0.65, 0.66, 0.73, 0.75, 0.76, 0.77, 0.80],
+[0.02, 0.03, 0.15, 0.16, 0.17, 0.21, 0.34, 0.37, 0.42, 0.43, 0.44, 0.47, 0.48, 0.50, 0.54, 0.58, 0.61, 0.68, 0.71, 0.74],
+[0.01, 0.08, 0.15, 0.24, 0.25, 0.30, 0.31, 0.34, 0.36, 0.48, 0.53, 0.56, 0.57, 0.58, 0.59, 0.65, 0.67, 0.75, 0.79, 0.80],
+[0.02, 0.05, 0.07, 0.08, 0.18, 0.19, 0.24, 0.26, 0.28, 0.29, 0.31, 0.40, 0.50, 0.54, 0.55, 0.62, 0.67, 0.69, 0.73, 0.79],
+[0.03, 0.04, 0.06, 0.11, 0.13, 0.19, 0.34, 0.35, 0.41, 0.45, 0.47, 0.52, 0.54, 0.55, 0.60, 0.61, 0.69, 0.70, 0.76, 0.80],
+[0.02, 0.14, 0.25, 0.26, 0.31, 0.33, 0.37, 0.40, 0.41, 0.43, 0.44, 0.46, 0.47, 0.60, 0.63, 0.66, 0.68, 0.70, 0.77, 0.79],
+[0.12, 0.14, 0.15, 0.21, 0.26, 0.27, 0.31, 0.34, 0.35, 0.40, 0.41, 0.48, 0.53, 0.54, 0.55, 0.61, 0.62, 0.69, 0.70, 0.78],
+[0.12, 0.13, 0.14, 0.16, 0.21, 0.25, 0.28, 0.31, 0.37, 0.44, 0.45, 0.46, 0.50, 0.54, 0.56, 0.60, 0.62, 0.64, 0.74, 0.78],
+[0.04, 0.17, 0.21, 0.25, 0.27, 0.28, 0.31, 0.33, 0.47, 0.50, 0.52, 0.55, 0.57, 0.59, 0.60, 0.61, 0.63, 0.64, 0.66, 0.71],
+[0.03, 0.05, 0.10, 0.14, 0.27, 0.32, 0.37, 0.41, 0.47, 0.49, 0.51, 0.54, 0.58, 0.60, 0.62, 0.64, 0.65, 0.66, 0.72, 0.80],
+[0.01, 0.14, 0.18, 0.21, 0.22, 0.25, 0.31, 0.32, 0.35, 0.42, 0.49, 0.52, 0.60, 0.66, 0.67, 0.68, 0.73, 0.74, 0.78, 0.79],
+[0.03, 0.04, 0.13, 0.16, 0.18, 0.19, 0.20, 0.23, 0.30, 0.33, 0.36, 0.44, 0.48, 0.53, 0.54, 0.57, 0.69, 0.74, 0.79, 0.80],
+[0.05, 0.07, 0.09, 0.10, 0.11, 0.13, 0.14, 0.15, 0.16, 0.31, 0.37, 0.50, 0.53, 0.60, 0.62, 0.65, 0.66, 0.69, 0.70, 0.71],
+[0.05, 0.08, 0.12, 0.31, 0.32, 0.33, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.55, 0.62, 0.66, 0.67, 0.69, 0.70, 0.77, 0.79],
+[0.01, 0.03, 0.04, 0.05, 0.09, 0.13, 0.22, 0.29, 0.35, 0.38, 0.47, 0.49, 0.53, 0.60, 0.61, 0.65, 0.71, 0.73, 0.77, 0.78],
+[0.03, 0.12, 0.13, 0.16, 0.21, 0.23, 0.25, 0.29, 0.33, 0.39, 0.40, 0.45, 0.48, 0.56, 0.57, 0.59, 0.64, 0.68, 0.69, 0.76],
+[0.08, 0.09, 0.12, 0.16, 0.18, 0.21, 0.33, 0.38, 0.40, 0.41, 0.49, 0.56, 0.61, 0.66, 0.67, 0.68, 0.70, 0.73, 0.75, 0.78],
+[0.01, 0.06, 0.11, 0.15, 0.18, 0.19, 0.24, 0.27, 0.31, 0.33, 0.40, 0.42, 0.49, 0.54, 0.55, 0.60, 0.63, 0.68, 0.72, 0.80],
+[0.01, 0.13, 0.21, 0.27, 0.28, 0.37, 0.38, 0.42, 0.47, 0.51, 0.53, 0.54, 0.55, 0.58, 0.59, 0.61, 0.66, 0.68, 0.74, 0.75],
+[0.02, 0.08, 0.11, 0.19, 0.21, 0.23, 0.30, 0.32, 0.40, 0.44, 0.47, 0.49, 0.54, 0.56, 0.57, 0.59, 0.64, 0.65, 0.69, 0.78],
+[0.01, 0.04, 0.08, 0.10, 0.15, 0.27, 0.29, 0.36, 0.45, 0.46, 0.56, 0.61, 0.63, 0.65, 0.66, 0.73, 0.75, 0.76, 0.77, 0.80],
+[0.02, 0.03, 0.15, 0.16, 0.17, 0.21, 0.34, 0.37, 0.42, 0.43, 0.44, 0.47, 0.48, 0.50, 0.54, 0.58, 0.61, 0.68, 0.71, 0.74],
+[0.01, 0.08, 0.15, 0.24, 0.25, 0.30, 0.31, 0.34, 0.36, 0.48, 0.53, 0.56, 0.57, 0.58, 0.59, 0.65, 0.67, 0.75, 0.79, 0.80],
+[0.02, 0.05, 0.07, 0.08, 0.18, 0.19, 0.24, 0.26, 0.28, 0.29, 0.31, 0.40, 0.50, 0.54, 0.55, 0.62, 0.67, 0.69, 0.73, 0.79],
+[0.03, 0.04, 0.06, 0.11, 0.13, 0.19, 0.34, 0.35, 0.41, 0.45, 0.47, 0.52, 0.54, 0.55, 0.60, 0.61, 0.69, 0.70, 0.76, 0.80],
+[0.02, 0.14, 0.25, 0.26, 0.31, 0.33, 0.37, 0.40, 0.41, 0.43, 0.44, 0.46, 0.47, 0.60, 0.63, 0.66, 0.68, 0.70, 0.77, 0.79],
+[0.12, 0.14, 0.15, 0.21, 0.26, 0.27, 0.31, 0.34, 0.35, 0.40, 0.41, 0.48, 0.53, 0.54, 0.55, 0.61, 0.62, 0.69, 0.70, 0.78],
+[0.12, 0.13, 0.14, 0.16, 0.21, 0.25, 0.28, 0.31, 0.37, 0.44, 0.45, 0.46, 0.50, 0.54, 0.56, 0.60, 0.62, 0.64, 0.74, 0.78],
+[0.04, 0.17, 0.21, 0.25, 0.27, 0.28, 0.31, 0.33, 0.47, 0.50, 0.52, 0.55, 0.57, 0.59, 0.60, 0.61, 0.63, 0.64, 0.66, 0.71],
+[0.03, 0.05, 0.10, 0.14, 0.27, 0.32, 0.37, 0.41, 0.47, 0.49, 0.51, 0.54, 0.58, 0.60, 0.62, 0.64, 0.65, 0.66, 0.72, 0.80],
+[0.01, 0.14, 0.18, 0.21, 0.22, 0.25, 0.31, 0.32, 0.35, 0.42, 0.49, 0.52, 0.60, 0.66, 0.67, 0.68, 0.73, 0.74, 0.78, 0.79],
+[0.03, 0.04, 0.13, 0.16, 0.18, 0.19, 0.20, 0.23, 0.30, 0.33, 0.36, 0.44, 0.48, 0.53, 0.54, 0.57, 0.69, 0.74, 0.79, 0.80],
+[0.05, 0.07, 0.09, 0.10, 0.11, 0.13, 0.14, 0.15, 0.16, 0.31, 0.37, 0.50, 0.53, 0.60, 0.62, 0.65, 0.66, 0.69, 0.70, 0.71],
+[0.05, 0.08, 0.12, 0.31, 0.32, 0.33, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.55, 0.62, 0.66, 0.67, 0.69, 0.70, 0.77, 0.79],
+[0.01, 0.03, 0.04, 0.05, 0.09, 0.13, 0.22, 0.29, 0.35, 0.38, 0.47, 0.49, 0.53, 0.60, 0.61, 0.65, 0.71, 0.73, 0.77, 0.78],
+[0.03, 0.12, 0.13, 0.16, 0.21, 0.23, 0.25, 0.29, 0.33, 0.39, 0.40, 0.45, 0.48, 0.56, 0.57, 0.59, 0.64, 0.68, 0.69, 0.76],
+[0.08, 0.09, 0.12, 0.16, 0.18, 0.21, 0.33, 0.38, 0.40, 0.41, 0.49, 0.56, 0.61, 0.66, 0.67, 0.68, 0.70, 0.73, 0.75, 0.78],
+[0.01, 0.06, 0.11, 0.15, 0.18, 0.19, 0.24, 0.27, 0.31, 0.33, 0.40, 0.42, 0.49, 0.54, 0.55, 0.60, 0.63, 0.68, 0.72, 0.80],
+[0.01, 0.13, 0.21, 0.27, 0.28, 0.37, 0.38, 0.42, 0.47, 0.51, 0.53, 0.54, 0.55, 0.58, 0.59, 0.61, 0.66, 0.68, 0.74, 0.75],
+[0.02, 0.08, 0.11, 0.19, 0.21, 0.23, 0.30, 0.32, 0.40, 0.44, 0.47, 0.49, 0.54, 0.56, 0.57, 0.59, 0.64, 0.65, 0.69, 0.78],
+[0.01, 0.04, 0.08, 0.10, 0.15, 0.27, 0.29, 0.36, 0.45, 0.46, 0.56, 0.61, 0.63, 0.65, 0.66, 0.73, 0.75, 0.76, 0.77, 0.80],
+[0.02, 0.03, 0.15, 0.16, 0.17, 0.21, 0.34, 0.37, 0.42, 0.43, 0.44, 0.47, 0.48, 0.50, 0.54, 0.58, 0.61, 0.68, 0.71, 0.74],
+[0.01, 0.08, 0.15, 0.24, 0.25, 0.30, 0.31, 0.34, 0.36, 0.48, 0.53, 0.56, 0.57, 0.58, 0.59, 0.65, 0.67, 0.75, 0.79, 0.80],
+[0.02, 0.05, 0.07, 0.08, 0.18, 0.19, 0.24, 0.26, 0.28, 0.29, 0.31, 0.40, 0.50, 0.54, 0.55, 0.62, 0.67, 0.69, 0.73, 0.79],
+[0.03, 0.04, 0.06, 0.11, 0.13, 0.19, 0.34, 0.35, 0.41, 0.45, 0.47, 0.52, 0.54, 0.55, 0.60, 0.61, 0.69, 0.70, 0.76, 0.80],
+[0.02, 0.14, 0.25, 0.26, 0.31, 0.33, 0.37, 0.40, 0.41, 0.43, 0.44, 0.46, 0.47, 0.60, 0.63, 0.66, 0.68, 0.70, 0.77, 0.79],
+[0.12, 0.14, 0.15, 0.21, 0.26, 0.27, 0.31, 0.34, 0.35, 0.40, 0.41, 0.48, 0.53, 0.54, 0.55, 0.61, 0.62, 0.69, 0.70, 0.78],
+[0.12, 0.13, 0.14, 0.16, 0.21, 0.25, 0.28, 0.31, 0.37, 0.44, 0.45, 0.46, 0.50, 0.54, 0.56, 0.60, 0.62, 0.64, 0.74, 0.78],
+[0.04, 0.17, 0.21, 0.25, 0.27, 0.28, 0.31, 0.33, 0.47, 0.50, 0.52, 0.55, 0.57, 0.59, 0.60, 0.61, 0.63, 0.64, 0.66, 0.71],
+[0.03, 0.05, 0.10, 0.14, 0.27, 0.32, 0.37, 0.41, 0.47, 0.49, 0.51, 0.54, 0.58, 0.60, 0.62, 0.64, 0.65, 0.66, 0.72, 0.80],
+[0.01, 0.14, 0.18, 0.21, 0.22, 0.25, 0.31, 0.32, 0.35, 0.42, 0.49, 0.52, 0.60, 0.66, 0.67, 0.68, 0.73, 0.74, 0.78, 0.79],
+[0.03, 0.04, 0.13, 0.16, 0.18, 0.19, 0.20, 0.23, 0.30, 0.33, 0.36, 0.44, 0.48, 0.53, 0.54, 0.57, 0.69, 0.74, 0.79, 0.80],
+[0.05, 0.07, 0.09, 0.10, 0.11, 0.13, 0.14, 0.15, 0.16, 0.31, 0.37, 0.50, 0.53, 0.60, 0.62, 0.65, 0.66, 0.69, 0.70, 0.71],
+[0.05, 0.08, 0.12, 0.31, 0.32, 0.33, 0.41, 0.42, 0.44, 0.45, 0.47, 0.49, 0.55, 0.62, 0.66, 0.67, 0.69, 0.70, 0.77, 0.79],
+[0.01, 0.03, 0.04, 0.05, 0.09, 0.13, 0.22, 0.29, 0.35, 0.38, 0.47, 0.49, 0.53, 0.60, 0.61, 0.65, 0.71, 0.73, 0.77, 0.78],
+[0.03, 0.12, 0.13, 0.16, 0.21, 0.23, 0.25, 0.29, 0.33, 0.39, 0.40, 0.45, 0.48, 0.56, 0.57, 0.59, 0.64, 0.68, 0.69, 0.76],
+[0.08, 0.09, 0.12, 0.16, 0.18, 0.21, 0.33, 0.38, 0.40, 0.41, 0.49, 0.56, 0.61, 0.66, 0.67, 0.68, 0.70, 0.73, 0.75, 0.78],
+[0.01, 0.06, 0.11, 0.15, 0.18, 0.19, 0.24, 0.27, 0.31, 0.33, 0.40, 0.42, 0.49, 0.54, 0.55, 0.60, 0.63, 0.68, 0.72, 0.80],
+[0.01, 0.13, 0.21, 0.27, 0.28, 0.37, 0.38, 0.42, 0.47, 0.51, 0.53, 0.54, 0.55, 0.58, 0.59, 0.61, 0.66, 0.68, 0.74, 0.75],
+[0.02, 0.08, 0.11, 0.19, 0.21, 0.23, 0.30, 0.32, 0.40, 0.44, 0.47, 0.49, 0.54, 0.56, 0.57, 0.59, 0.64, 0.65, 0.69, 0.78],
+[0.01, 0.04, 0.08, 0.10, 0.15, 0.27, 0.29, 0.36, 0.45, 0.46, 0.56, 0.61, 0.63, 0.65, 0.66, 0.73, 0.75, 0.76, 0.77, 0.80],
+[0.02, 0.03, 0.15, 0.16, 0.17, 0.21, 0.34, 0.37, 0.42, 0.43, 0.44, 0.47, 0.48, 0.50, 0.54, 0.58, 0.61, 0.68, 0.71, 0.74],
+[0.01, 0.08, 0.15, 0.24, 0.25, 0.30, 0.31, 0.34, 0.36, 0.48, 0.53, 0.56, 0.57, 0.58, 0.59, 0.65, 0.67, 0.75, 0.79, 0.80],
+[0.02, 0.05, 0.07, 0.08, 0.18, 0.19, 0.24, 0.26, 0.28, 0.29, 0.31, 0.40, 0.50, 0.54, 0.55, 0.62, 0.67, 0.69, 0.73, 0.79],
+[0.03, 0.04, 0.06, 0.11, 0.13, 0.19, 0.34, 0.35, 0.41, 0.45, 0.47, 0.52, 0.54, 0.55, 0.60, 0.61, 0.69, 0.70, 0.76, 0.80],
+[0.02, 0.14, 0.25, 0.26, 0.31, 0.33, 0.37, 0.40, 0.41, 0.43, 0.44, 0.46, 0.47, 0.60, 0.63, 0.66, 0.68, 0.70, 0.77, 0.79],
+[0.12, 0.14, 0.15, 0.21, 0.26, 0.27, 0.31, 0.34, 0.35, 0.40, 0.41, 0.48, 0.53, 0.54, 0.55, 0.61, 0.62, 0.69, 0.70, 0.78],
+[0.12, 0.13, 0.14, 0.16, 0.21, 0.25, 0.28, 0.31, 0.37, 0.44, 0.45, 0.46, 0.50, 0.54, 0.56, 0.60, 0.62, 0.64, 0.74, 0.78],
+[0.04, 0.17, 0.21, 0.25, 0.27, 0.28, 0.31, 0.33, 0.47, 0.50, 0.52, 0.55, 0.57, 0.59, 0.60, 0.61, 0.63, 0.64, 0.66, 0.71],
+[0.03, 0.05, 0.10, 0.14, 0.27, 0.32, 0.37, 0.41, 0.47, 0.49, 0.51, 0.54, 0.58, 0.60, 0.62, 0.64, 0.65, 0.66, 0.72, 0.80],
+[0.01, 0.14, 0.18, 0.21, 0.22, 0.25, 0.31, 0.32, 0.35, 0.42, 0.49, 0.52, 0.60, 0.66, 0.67, 0.68, 0.73, 0.74, 0.78, 0.79],
+[0.03, 0.04, 0.13, 0.16, 0.18, 0.19, 0.20, 0.23, 0.30, 0.33, 0.36, 0.44, 0.48, 0.53, 0.54, 0.57, 0.69, 0.74, 0.79, 0.80],
+    
+], dtype=np.float32)
+
+LOOKBACK = 20
+
+def create_sequences_lookback(data: np.ndarray, lookback: int):
+    X_list, y_list, d_list = [], [], []
+    for i in range(len(data) - lookback):
+        window = data[i:i + lookback]          
+        target = data[i + lookback]            
+        X_list.append(window)
+        y_list.append(target.reshape(1, -1))   
+        d_list.append(window[-1].reshape(1, -1))  
+    return np.array(X_list), np.array(y_list), np.array(d_list)
+
+input_data, output_data, decoder_start = create_sequences_lookback(dataset, LOOKBACK)
+
+split_point = int(len(input_data) * 0.8)
+train_X, val_X = input_data[:split_point], input_data[split_point:]
+train_Y, val_Y = output_data[:split_point], output_data[split_point:]
+train_D, val_D = decoder_start[:split_point], decoder_start[split_point:]
+
+def root_mean_squared_error(y_true, y_pred):
+    return tf.sqrt(tf.reduce_mean(tf.square(y_pred - y_true)))
+
+num_units = [20, 40]
+n_features = dataset.shape[1]  
+
+encoder_inputs = Input(shape=(LOOKBACK, n_features), name="encoder_inputs")
+encoder_lstm1 = LSTM(
+    num_units[0],
+    activation='tanh',
+    recurrent_activation='sigmoid',
+    return_sequences=True,
+    return_state=True,
+    unroll=False,  
+    unit_forget_bias=True,
+    bias_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    kernel_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    recurrent_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    bias_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    kernel_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    recurrent_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    bias_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    kernel_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    activity_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_dropout=0.1,
+    name="enc_lstm1")
+
+enc_out1, enc_h1, enc_c1 = encoder_lstm1(encoder_inputs)
+
+encoder_lstm2 = LSTM(
+    num_units[1],
+    activation='tanh',
+    recurrent_activation='sigmoid',
+    return_sequences=True,  
+    return_state=True,
+    unroll=False,
+    unit_forget_bias=True,
+    bias_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    kernel_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    recurrent_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    bias_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    kernel_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    recurrent_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    bias_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    kernel_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    activity_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_dropout=0.1,
+    name="enc_lstm2")
+
+enc_out2, enc_h2, enc_c2 = encoder_lstm2(enc_out1)
+
+decoder_inputs = Input(shape=(1, n_features), name="decoder_inputs")
+decoder_lstm1 = LSTM(
+    num_units[0],
+    activation='tanh',
+    recurrent_activation='sigmoid',
+    return_sequences=True,
+    return_state=True,
+    unroll=False,
+    unit_forget_bias=True,
+    bias_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    kernel_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    recurrent_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    bias_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    kernel_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    recurrent_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    bias_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    kernel_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    activity_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_dropout=0.1,
+    name="dec_lstm1")
+
+dec_out1, _, _ = decoder_lstm1(decoder_inputs, initial_state=[enc_h1, enc_c1])
+
+decoder_lstm2 = LSTM(
+    num_units[1],
+    activation='tanh',
+    recurrent_activation='sigmoid',
+    return_sequences=True,
+    return_state=True,
+    unroll=False,
+    unit_forget_bias=True,
+    bias_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    kernel_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    recurrent_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    bias_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    kernel_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    recurrent_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    bias_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    kernel_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    activity_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    recurrent_dropout=0.1,
+    name="dec_lstm2")
+
+dec_out2, _, _ = decoder_lstm2(dec_out1, initial_state=[enc_h2, enc_c2])
+attention_layer = AdditiveAttention(name='attention_layer')
+attention_output = attention_layer([dec_out2, enc_out2])
+decoder_concat_input = Concatenate(axis=-1, name="concat")([dec_out2, attention_output])
+
+decoder_dense = Dense(
+    n_features,
+    activation='tanh',
+    use_bias=True,
+    bias_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    kernel_initializer=RandomUniform(minval=0.01, maxval=0.8),
+    bias_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    kernel_constraint=tf.keras.constraints.UnitNorm(axis=0),
+    bias_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    activity_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    kernel_regularizer=regularizers.l1_l2(l1=1e-8, l2=1e-8),
+    name="dense_out")
+decoder_outputs = decoder_dense(decoder_concat_input) 
+
+model = Model(inputs=[encoder_inputs, decoder_inputs], outputs=decoder_outputs)
+
+early_stopping = EarlyStopping(monitor='val_loss', patience=50, verbose=2, mode='min', restore_best_weights=True)
+reduce_lr = ReduceLROnPlateau(monitor='val_loss', patience=20, verbose=2, mode='min', factor=0.5, min_lr=1e-7)
+
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),
+    loss=tf.keras.losses.MeanSquaredError(),
+    metrics=[
+        tf.keras.metrics.MeanSquaredError(name="mse"),
+        tf.keras.metrics.MeanAbsoluteError(name="mae"),
+        tf.keras.metrics.MeanAbsolutePercentageError(name="mape"),
+        root_mean_squared_error])
+
+model.summary()
+history = model.fit(
+    [train_X, train_D], train_Y,
+    validation_data=([val_X, val_D], val_Y),
+    epochs=150,
+    batch_size=2,
+    callbacks=[early_stopping, reduce_lr],
+    verbose=2)
+
+next_input_window = dataset[-LOOKBACK:].reshape(1, LOOKBACK, 20)
+decoder_start_token = dataset[-1].reshape(1, 1, 20) 
+
+predicted_next = model.predict([next_input_window, decoder_start_token], verbose=2).reshape(-1)
+predicted_values = np.round(predicted_next * 100).astype(int)
+actual_values = np.round(dataset[-1] * 100).astype(int)
+
+TARGET_COUNTS = {5, 10, 15, 20, 25}
+TARGET_COUNTS_1 = {5, 10, 15, 20}
+TARGET_COUNTS_2 = {5, 10, 15}
+TARGET_COUNTS_3 = {5, 10}
+dataset_x100 = np.round(dataset * 100).astype(int)
+flat = dataset_x100.flatten()
+freq = Counter(flat)
+pred_unique = list(dict.fromkeys(predicted_values.tolist()))
+selected = [v for v in pred_unique if freq.get(v, 0) in TARGET_COUNTS]
+selected_1 = [v for v in pred_unique if freq.get(v, 0) in TARGET_COUNTS_1]
+selected_2 = [v for v in pred_unique if freq.get(v, 0) in TARGET_COUNTS_2]
+selected_3 = [v for v in pred_unique if freq.get(v, 0) in TARGET_COUNTS_3]
+
+common_values = sorted(set(predicted_values).intersection(set(actual_values)))
+
+print(f"\n{Fore.MAGENTA}ΟΙ   ΤΕΛΕΥΤΑΙΕΣ  ΘΕΡΜΟΚΡΑΣΙΕΣ: {Style.RESET_ALL}{Fore.YELLOW}{', '.join(map(str, actual_values))}{Style.RESET_ALL}")
+print(f"{Fore.GREEN}ΟΙ ΠΡΟΒΛΕΠΟΜΕΝΕΣ ΘΕΡΜΟΚΡΑΣΙΕΣ: {Style.RESET_ALL}{Fore.YELLOW}{', '.join(map(str, predicted_values))}{Style.RESET_ALL}")
+print(f"{Fore.CYAN}ΟΙ ΘΕΡΜΟΚΡΑΣΙΕΣ ΜΕΤΑ ΠΡΟΒΛΕΨΗ:{Style.RESET_ALL} "
+        f"{Fore.YELLOW}{', '.join(map(str, selected))}{Style.RESET_ALL}")
+print(f"{Fore.CYAN}ΟΙ ΘΕΡΜΟΚΡΑΣΙΕΣ ΜΕΤΑ ΠΡΟΒΛΕΨΗ:{Style.RESET_ALL} "
+        f"{Fore.YELLOW}{', '.join(map(str, selected_1))}{Style.RESET_ALL}")
+print(f"{Fore.CYAN}ΟΙ ΘΕΡΜΟΚΡΑΣΙΕΣ ΜΕΤΑ ΠΡΟΒΛΕΨΗ:{Style.RESET_ALL} "
+        f"{Fore.YELLOW}{', '.join(map(str, selected_2))}{Style.RESET_ALL}")
+print(f"{Fore.CYAN}ΟΙ ΘΕΡΜΟΚΡΑΣΙΕΣ ΜΕΤΑ ΠΡΟΒΛΕΨΗ:{Style.RESET_ALL} "
+        f"{Fore.YELLOW}{', '.join(map(str, selected_3))}{Style.RESET_ALL}")
+
+if common_values:
+    print(f"{Fore.RED}\nOI  ΚΟΙΝΕΣ ΘΕΡΜΟΚΡΑΣΙΕΣ ΕΙΝΑΙ: {Style.RESET_ALL}{Fore.BLUE}{', '.join(map(str, common_values))}{Style.RESET_ALL}")
+else:
+    print(f"{Fore.RED}ΔΕΝ ΥΠΑΡΧΟΥΝ ΚΟΙΝΕΣ ΤΙΜΕΣ{Style.RESET_ALL}")
+
+plt.figure(figsize=(14, 6))
+plt.plot(actual_values, marker='o', label='Last Actual (x100)')
+plt.plot(predicted_values, marker='o', linestyle='--', label='Predicted Next (x100)')
+plt.title('Last Actual vs Predicted Next')
+plt.xlabel('Index (0..19)')
+plt.ylabel('Temperature x100')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
+
+
+
